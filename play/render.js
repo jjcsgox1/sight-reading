@@ -252,6 +252,10 @@ class StaffRenderer {
 
   drawSystem(measures, top, widthPx, headerW, S) {
     const g = el("g", { transform: "translate(0," + top + ")" }, this.svg);
+    // where the music on this line starts and stops, for ties that run off one line and
+    // on to the next
+    g.__musicLeft = headerW;
+    g.__musicRight = widthPx - 0.5 * S;
     const trebleTop = this.padTop * S;
     const bassTop = (this.padTop + 4 + GAP) * S;
 
@@ -384,7 +388,7 @@ class StaffRenderer {
         else this.drawChord(g, m, grp, staff, clefs[staff], box.centre, yTop, S,
                             split === null ? null : grp.voice === split);
       }
-      this.drawBeams(g, groups, xAt, staff, S);
+      this.drawBeams(g, groups, xAt, staff, S, m.beamUnit || 1);
     }
   }
 
@@ -392,7 +396,8 @@ class StaffRenderer {
 
   drawRest(g, grp, cx, yTop, m, S) {
     const beats = grp.beats || beatsOfType(grp.type, grp.dots);
-    if (grp.type === "whole" || beats >= (m.beats || m.timeSig[0])) {
+    // A whole-bar rest, unless the bar is only a pickup: then the rest is as long as it is.
+    if (grp.type === "whole" || (!m.pickup && beats >= (m.beats || m.timeSig[0]))) {
       el("rect", { class: "rest", x: cx - 0.65 * S, y: yTop + S, width: 1.3 * S, height: 0.55 * S }, g);
       return;
     }
@@ -483,7 +488,7 @@ class StaffRenderer {
 
       // staff is which of the two staves this sits on; clef is what is printed at the
       // front of it. They are usually the same and, in imported music, sometimes not.
-      this.ties.push({ note: n, staff, x: cx + ox, y, rx, up });
+      this.ties.push({ note: n, staff, x: cx + ox, y, rx, up, sys: g });
       if (evIndex !== undefined) {
         if (!this.headsByEvent.has(evIndex)) this.headsByEvent.set(evIndex, []);
         this.headsByEvent.get(evIndex).push({ g: head, midi: midiOf(n), clef, staff, note: n });
@@ -517,7 +522,9 @@ class StaffRenderer {
 
   // ---------------------------------------------------------------- beams
 
-  drawBeams(g, groups, xAt, clef, S) {
+  // Eighths beam within a beat: a quarter in simple time, a dotted quarter in 6/8,
+  // where they group in threes.
+  drawBeams(g, groups, xAt, clef, S, unit) {
     const beamed = groups.filter(grp => grp._stem && grp._stem.beams > 0);
     let run = [];
     const flush = () => {
@@ -527,7 +534,7 @@ class StaffRenderer {
     };
     for (let i = 0; i < beamed.length; i++) {
       const grp = beamed[i], prev = run[run.length - 1];
-      const sameBeat = prev && Math.floor(prev.onset) === Math.floor(grp.onset) &&
+      const sameBeat = prev && Math.floor(prev.onset / unit + 1e-9) === Math.floor(grp.onset / unit + 1e-9) &&
                        prev.voice === grp.voice &&
                        Math.abs((prev.onset + (prev.beats || 0)) - grp.onset) < 1e-6;
       if (prev && !sameBeat) flush();
@@ -581,13 +588,23 @@ class StaffRenderer {
         const b = list[i];
         if (!b.note.tied) continue;
         const a = list[i - 1];
-        if (Math.abs(a.y - b.y) > 0.5 || b.x <= a.x) continue;   // different system: skip the arc
         const up = !a.up;
         const lift = (up ? -1 : 1) * 1.1 * S;
-        const y = a.y + (up ? -0.8 : 0.8) * S * 0.7;
-        const d = "M " + (a.x + a.rx) + " " + y +
-          " Q " + ((a.x + b.x) / 2) + " " + (y + lift) + " " + (b.x - b.rx) + " " + y;
-        el("path", { class: "tie", d }, this.svg);
+        const off = (up ? -0.8 : 0.8) * S * 0.7;
+        const arc = (sys, x1, x2, at) => { const y = at + off; el("path", { class: "tie",
+          d: "M " + x1 + " " + y + " Q " + ((x1 + x2) / 2) + " " + (y + lift) + " " + x2 + " " + y }, sys); };
+        // Positions are local to each system, so a tie is drawn inside the system it is
+        // on. Height alone cannot say which that is: the same pitch sits at the same
+        // local height on every line.
+        if (a.sys === b.sys) {
+          if (b.x > a.x) arc(a.sys, a.x + a.rx, b.x - b.rx, a.y);
+        } else if (a.sys && b.sys) {
+          // Across a line break, as printed music does it: one half leaves the end of the
+          // first line, the other arrives at the start of the next. Without them the held
+          // note on the new line is a grey notehead with nothing to say why.
+          arc(a.sys, a.x + a.rx, Math.max(a.x + a.rx + 1.5 * S, a.sys.__musicRight), a.y);
+          arc(b.sys, Math.min(b.x - b.rx - 1.5 * S, b.sys.__musicLeft), b.x - b.rx, b.y);
+        }
       }
     }
   }

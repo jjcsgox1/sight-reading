@@ -53,6 +53,8 @@ const DEFAULTS = {
 };
 
 function generate(settings, seed) {
+  // The songbook style writes its own page, hands independent; see hymn.js.
+  if (settings && settings.chordStyle === "hymn") return generateHymn(settings, seed);
   const s = Object.assign({}, DEFAULTS, settings || {});
   const rng = makeRng(seed === undefined ? (Math.random() * 1e9) | 0 : seed);
 

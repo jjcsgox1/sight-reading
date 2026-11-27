@@ -100,6 +100,47 @@ from MuseScore, which writes the partwise kind.
 `spikes/import-check/sample.musicxml` is a deliberately awkward eight-measure test piece — every
 case above in one file — if you want to see the importer work before hunting for real music.
 
+## Your songbook — hymn style
+
+**What to play → Your songbook — hymn style** writes new music the way the songbook does. It was
+built by studying a 151-song hymnal: not by copying any of it, but by counting its habits. The
+code holds only those counts — no melodies, no harmonisations, no words — and every exercise is
+new music that has the same habits.
+
+What was measured, from the chord symbols across 101 songs (3,070 chords):
+
+| | In the book | How the generator uses it |
+|---|---|---|
+| **Keys** | E♭ 24, C 22, F 19, B♭ 13, D 10 … nothing past five flats or three sharps | Keys picked with those weights; the **Key** setting caps how far it goes |
+| **Metres** | 4/4 in two-thirds of songs, 3/4 15%, 6/8 11% | Same mix under **Time → As in the songbook**, or pick one |
+| **Which chord follows which** | V→I, I→V, ii→V, I→IV, IV→V … ii used *more* than IV | Progressions walk the book's own transition table |
+| **How chords are coloured** | V7 more often than V; ii7, sus4, add9 throughout | Same colours, chord by chord |
+| **Secondary dominants** | II7→V, VI7→ii, III7→vi | Offered with **Accidentals → occasional** |
+| **Inversions** | 37% of chords not in root position; IV and ii over the dominant | Same rates, chosen to keep the bass moving by step |
+| **Cadences** | ii7 – V7sus4 – V7 – I; IV – I | Phrase ends and final cadences built the same way |
+
+And what was seen by looking at the pages, which chord symbols cannot tell you:
+
+- The right hand is often **a tune over an inner voice** — the tune moves while the lower voice
+  holds, tied across the beat, and the other way about. Or it is **block chords**, three and four
+  notes with the tune on top. **Right hand** chooses; *mixed* does what the book does.
+- The left hand has a life of its own: **arpeggiated eighths** then a held note, a **syncopated**
+  figure on root and fifth, or a **pedal** held under changing chords.
+- Songs start on a **pickup** and move in **four-bar phrases**.
+
+Measured against the book over 1,500 generated exercises, the *bodies* of the phrases come out
+within a point or two on every chord degree, every inversion and every metre. The exercises as a
+whole carry more tonic and dominant than the book does — 35% tonic against 25% — because an
+eight-bar exercise is a third cadence by length where a 31-chord hymn is not, and faking the
+book's figure would mean distorting the phrases to do it. Major III appears less than in the book:
+the book also uses it as a colour chord that does not resolve, and an unresolved secondary dominant
+is a poor thing to drill reading on.
+
+Two things this added to the app as a whole: **6/8**, beamed in threes and counted in on two
+dotted quarters — the songbook style only, since the other generators count in quarter notes —
+and **independent rhythms in the two hands** for generated music, which until now only imported
+pieces had.
+
 ## What it puts in front of you
 
 Set by **What to play**. Three of them are chords, three are one note at a time.
@@ -171,6 +212,7 @@ Two things it cannot do, stated on screen as well as here:
       music.js              pitches, spellings, key signatures, page layout
       render.js             draws the grand staff as SVG
       generate.js           makes the exercises
+      hymn.js               the songbook style: the book's counts, and a generator built on them
       musicxml.js           reads an imported piece (and unzips .mxl)
       judge.js              decides right and wrong, keeps the score
       midi.js               Web MIDI, and the computer-keyboard stand-in

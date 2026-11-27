@@ -21,12 +21,22 @@ const FIELDS = [
     ["triads", "Chords — diatonic triads"], ["sevenths", "Chords — add sevenths"],
     ["intervals", "Chords — free intervals"],
     ["scales", "Single notes — scales"], ["melody", "Single notes — a melody"],
-    ["arpeggios", "Single notes — broken chords"]],
+    ["arpeggios", "Single notes — broken chords"],
+    ["hymn", "Your songbook — hymn style"]],
     hint: {
       scales: "Up to the top of the range and back down, in even note values.",
       melody: "A line of mostly steps with the odd leap, ending on the tonic.",
       arpeggios: "The same chord progression, spelled out one note at a time.",
+      hymn: "New music written the way your songbook is: its keys, its chord habits, a tune over an inner voice or block chords, and a left hand of its own.",
       "": "Blocked chords, both hands together."
+    } },
+  { key: "texture", label: "Right hand", options: [
+    ["mixed", "As in the songbook — mixed"], ["inner", "Tune over an inner voice"],
+    ["block", "Block chords"]],
+    hint: {
+      mixed: "Some phrases one way, some the other, as the book does.",
+      inner: "Two voices in one hand: the tune moves while the lower voice holds, and the other way about.",
+      block: "Three- and four-note chords with the tune on top, over a left hand that moves."
     } },
   { key: "motion", label: "Motion", options: [
     ["steps", "Mostly steps"], ["mixed", "Steps and leaps"],
@@ -55,7 +65,9 @@ const FIELDS = [
     } },
   { key: "rhythm", label: "Rhythm", options: [
     ["simple", "Whole and half notes"], ["quarters", "Add quarters"], ["eighths", "Add eighths"]] },
-  { key: "timeSigName", label: "Time", options: [["4/4", "4/4"], ["3/4", "3/4"], ["2/4", "2/4"]] },
+  { key: "timeSigName", label: "Time", options: [
+    ["4/4", "4/4"], ["3/4", "3/4"], ["2/4", "2/4"], ["6/8", "6/8"],
+    ["book", "As in the songbook — mostly 4/4"]] },
   { key: "measures", label: "Length", options: [[4, "4 measures"], [8, "8 measures"], [12, "12"], [16, "16"]] },
   { key: "tempo", label: "Tempo (timed mode)", options: [
     [40, "40 bpm"], [50, "50"], [60, "60"], [72, "72"], [84, "84"], [100, "100"], [120, "120"]] }
@@ -67,7 +79,7 @@ function loadSettings() {
   const base = {
     keyMode: "two", minorToo: true, range: "ledger1", hands: "both", notesPerHand: 3,
     chordStyle: "triads", accidentals: "key", motion: "mixed", bothHands: "independent",
-    rhythm: "quarters", timeSigName: "4/4", measures: 8, tempo: 60
+    texture: "mixed", rhythm: "quarters", timeSigName: "4/4", measures: 8, tempo: 60
   };
   try {
     const raw = localStorage.getItem(SAVED_KEY);
@@ -127,6 +139,8 @@ function buildSettingsUI() {
 // than leaving a dead option that quietly does nothing.
 function syncFields() {
   const single = SINGLE_STYLES.has(app.settings.chordStyle);
+  const hymn = app.settings.chordStyle === "hymn";
+  const bySongbook = "Set by the songbook style.";
 
   // Each field says what its current setting means, and goes dim when the rest of the
   // settings have made it irrelevant.
@@ -139,19 +153,35 @@ function syncFields() {
   };
 
   say("chordStyle", true);
-  say("notesPerHand", !single, single ? "One, for a single line." : "");
+  say("notesPerHand", !single && !hymn, hymn ? bySongbook : single ? "One, for a single line." : "");
   say("motion", single && app.settings.chordStyle === "melody",
-    !single ? "For single-note lines." :
+    hymn ? bySongbook : !single ? "For single-note lines." :
     app.settings.chordStyle !== "melody" ? "Set by the style you picked." : "");
   say("bothHands", single && app.settings.hands === "both",
-    !single ? "For single-note lines." :
+    hymn ? bySongbook : !single ? "For single-note lines." :
     app.settings.hands !== "both" ? "Only one hand is playing." : "");
-  say("accidentals", true);
+  say("range", !hymn, hymn ? "Singing range, as in the songbook." : "");
+  say("texture", hymn && app.settings.hands !== "left",
+    !hymn ? "For the songbook style." : app.settings.hands === "left" ? "Only the left hand is playing." : "");
+  say("accidentals", true, hymn ? ({
+    key: "Only chords that stay in the key.",
+    some: "Adds the songbook's secondary dominants — the II7, III7 and VI7 it leans on.",
+    chromatic: "Adds chords borrowed from the minor as well."
+  })[app.settings.accidentals] : "");
+  const t = app.settings.timeSigName;
+  say("timeSigName", true,
+    !hymn && (t === "6/8" || t === "book") ? "6/8 and the songbook's mix are for the songbook style; this plays in 4/4." :
+    hymn && t === "2/4" ? "The songbook has no 2/4; this uses its own mix." : "");
 }
 
 function settingsForGenerator() {
   const s = Object.assign({}, app.settings);
-  const [n, d] = s.timeSigName.split("/").map(Number);
+  const hymn = s.chordStyle === "hymn";
+  // 6/8 and "as in the songbook" exist only for the songbook style; the other generators
+  // count in quarter notes and have nothing to group in threes.
+  if (!hymn && (s.timeSigName === "6/8" || s.timeSigName === "book")) s.timeSigName = "4/4";
+  if (hymn && s.timeSigName === "2/4") s.timeSigName = "book";
+  const [n, d] = s.timeSigName === "book" ? [4, 4] : s.timeSigName.split("/").map(Number);
   s.timeSig = [n, d];
   return s;
 }
@@ -558,7 +588,9 @@ function onMove(at, why) {
   const chord = app.judge.chords[at];
   if (!chord) return;
   const box = app.renderer.cursorTo(chord.index);
-  $("hMeasure").textContent = app.measureByEvent.get(chord.index) + " of " +
+  const here = app.measureByEvent.get(chord.index);
+  // A pickup is the bar before the first, and printed music does not number it.
+  $("hMeasure").textContent = (here === 0 ? "Pickup" : here) + " of " +
     app.measureByEvent.get(app.exercise.events[app.exercise.events.length - 1].index);
   if (why === "forward" || why === "measure") keepCursorInView();
   if (why === "measure") {
@@ -590,16 +622,21 @@ function startClock() {
   // An imported piece brings its own tempo marking, if it has one.
   const bpm = app.exercise.tempo || app.settings.tempo;
   const beatMs = 60000 / bpm;
-  let i = 0;
-  let count = app.exercise.timeSig[0];
+  const [num, den] = app.exercise.timeSig;
 
-  // Count in one full measure, so there is a tempo to come in on.
+  // Count in one full measure, in the beat you would feel: 6/8 is two dotted quarters,
+  // not six of anything, and a bar of 3/4 is three quarters. The tempo is a quarter-note
+  // tempo throughout, so 6/8 at 60 is a dotted quarter at 40.
+  const compound = den === 8 && num % 3 === 0;
+  const clicks = compound ? num / 3 : num;
+  const clickMs = compound ? beatMs * 1.5 : beatMs * 4 / den;
+  let count = clicks;
   const countIn = () => {
-    app.tones.click(count === app.exercise.timeSig[0]);
+    app.tones.click(count === clicks);
     $("prompt").textContent = "Counting in — " + count;
     count--;
-    if (count > 0) { app.clock = setTimeout(countIn, beatMs); return; }
-    app.clock = setTimeout(runBeat, beatMs);
+    if (count > 0) { app.clock = setTimeout(countIn, clickMs); return; }
+    app.clock = setTimeout(runBeat, clickMs);
     $("prompt").textContent = "";
   };
 
@@ -709,7 +746,9 @@ try { $("sound").checked = !!localStorage.getItem("sr.sound"); } catch (e) {}
 function missesExercise() {
   const want = new Set(app.judge.summary().firstMisses.map(v => v.index));
   const picked = app.exercise.events.filter(e => want.has(e.index));
-  const per = app.exercise.timeSig[0];
+  // One chord per quarter, four to a bar, whatever the original was in: this is a drill of
+  // the chords themselves, and a 6/8 bar has no room for six quarters.
+  const per = 4;
   const events = [];
   let measure = 1, beat = 1, i = 0;
   for (const src of picked) {
@@ -733,7 +772,7 @@ function missesExercise() {
     beat++;
   }
   return finishExercise({
-    fifths: app.exercise.fifths, minor: app.exercise.minor, timeSig: app.exercise.timeSig,
+    fifths: app.exercise.fifths, minor: app.exercise.minor, timeSig: [4, 4],
     events, seed: app.exercise.seed, settings: app.exercise.settings,
     name: app.exercise.name + " — the misses"
   });

@@ -205,9 +205,13 @@ function applyAccidentalsToLayout(exercise) {
     for (const staff of ["treble", "bass"]) {
       const state = new Map();
       const groups = m.staves[staff].slice().sort((a, b) => a.onset - b.onset);
+      // A note tied over is the same note still sounding: it keeps the accidental it had
+      // and does not print another, even across the barline.
       for (const g of groups)
-        for (const n of g.notes)
-          n.showAccidental = accidentalFor(n, m.fifths, state);
+        for (const n of g.notes) {
+          const a = accidentalFor(n, m.fifths, state);
+          n.showAccidental = n.tied ? null : a;
+        }
     }
   }
   return exercise;
